@@ -22,7 +22,7 @@
   "includes": [
     {
       "type": "panel",
-      "name": "Navigation Config",
+      "name": "Navigation",
       "uid": "saeme-navigation-panel"
     }
   ],
