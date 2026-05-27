@@ -49,6 +49,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
   const savedConfig: NavConfig = jsonData?.navConfig ?? { sections: [] };
 
+  const [expandOnLoad, setExpandOnLoad] = useState<boolean>(savedConfig.expandOnLoad !== false);
   const [homeLinkEnabled, setHomeLinkEnabled] = useState<boolean>(!!savedConfig.homeLink);
   const [homeLink, setHomeLink] = useState<NavLink>(
     savedConfig.homeLink ?? { title: 'Home', type: 'dashboard', uid: '' }
@@ -188,6 +189,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       if (key.trim()) { staticVarsRecord[key.trim()] = value; }
     });
     const navConfig: NavConfig = {
+      expandOnLoad,
       homeLink: homeLinkEnabled ? homeLink : undefined,
       topLinks: topLinks.length > 0 ? topLinks : undefined,
       sections,
@@ -201,6 +203,16 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
   return (
     <form onSubmit={onSubmit}>
+      {/* ── Display options ── */}
+      <FieldSet label="Display options">
+        <Field label="Expand all sections on load" description="When enabled, all sections and sub-sections are open when the panel loads.">
+          <Switch
+            value={expandOnLoad}
+            onChange={(e) => setExpandOnLoad(e.currentTarget.checked)}
+          />
+        </Field>
+      </FieldSet>
+
       {/* ── Home link ── */}
       <FieldSet label="Home link">
         <Field label="Enable home link">

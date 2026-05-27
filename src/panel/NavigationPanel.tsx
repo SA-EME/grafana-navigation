@@ -32,13 +32,16 @@ export const NavigationPanel: React.FC<PanelProps<NavigationPanelOptions>> = ({ 
   // Initialise open sections and pre-select first search type when config loads
   useEffect(() => {
     if (!config) { return; }
+    const expand = config.expandOnLoad !== false;
     const keys = new Set<string>();
-    config.sections.forEach((sec, si) => {
-      keys.add(String(si));
-      sec.items.forEach((item, ii) => {
-        if (isNavSection(item)) { keys.add(`${si}-${ii}`); }
+    if (expand) {
+      config.sections.forEach((sec, si) => {
+        keys.add(String(si));
+        sec.items.forEach((item, ii) => {
+          if (isNavSection(item)) { keys.add(`${si}-${ii}`); }
+        });
       });
-    });
+    }
     setOpenKeys(keys);
     if (config.search?.enabled && config.search.types.length > 0) {
       setSelectedType(config.search.types[0]);
