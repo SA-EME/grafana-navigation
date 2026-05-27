@@ -49,6 +49,7 @@ export interface NavConfig {
   search?: SearchConfig;
   staticVars?: Record<string, string>;
   expandOnLoad?: boolean;
+  layout?: 'vertical' | 'horizontal';
 }
 
 export const isNavSection = (item: NavItem): item is NavSection => 'items' in item;

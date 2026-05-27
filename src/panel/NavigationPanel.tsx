@@ -1,11 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { css } from '@emotion/css';
 import { GrafanaTheme2, PanelProps } from '@grafana/data';
-import { Icon, useStyles2 } from '@grafana/ui';
-import { isNavSection, NavItem, NavLink, NavSection, SearchType } from '../types';
+import { useStyles2 } from '@grafana/ui';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { findBreadcrumb, BreadcrumbItem } from '../navigation/breadcrumb';
-import { queryDataSource, SearchResult } from '../search/helpers';
+import { useNavigation } from './useNavigation';
+import { useSearch } from './useSearch';
+import { VerticalNav } from './VerticalNav';
+import { HorizontalNav } from './HorizontalNav';
 
 export interface NavigationPanelOptions {}
 
@@ -16,206 +18,58 @@ export const NavigationPanel: React.FC<PanelProps<NavigationPanelOptions>> = ({ 
   const s = useStyles2(getStyles, fontSize);
 
   const { config } = usePluginConfig();
-  const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
-
-  // Extract current dashboard UID from the URL (/d/{uid}/...)
-  const currentUid = window.location.pathname.match(/\/d\/([^/]+)/)?.[1] ?? '';
-
-  // Search state
-  const [selectedType, setSelectedType] = useState<SearchType | null>(null);
-  const [searchInput, setSearchInput] = useState('');
-  const [allResults, setAllResults] = useState<SearchResult[]>([]);
-  const [loadingResults, setLoadingResults] = useState(false);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
-
-  // Initialise open sections and pre-select first search type when config loads
-  useEffect(() => {
-    if (!config) { return; }
-    const expand = config.expandOnLoad !== false;
-    const keys = new Set<string>();
-    if (expand) {
-      config.sections.forEach((sec, si) => {
-        keys.add(String(si));
-        sec.items.forEach((item, ii) => {
-          if (isNavSection(item)) { keys.add(`${si}-${ii}`); }
-        });
-      });
-    }
-    setOpenKeys(keys);
-    if (config.search?.enabled && config.search.types.length > 0) {
-      setSelectedType(config.search.types[0]);
-    }
-  }, [config]);
-
-  // Close the dropdown when clicking outside
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
-
-  // Reload search results when the selected type changes
-  useEffect(() => {
-    if (!selectedType || !config?.search?.dataSourceUid) { return; }
-    setLoadingResults(true);
-    setAllResults([]);
-    setSearchInput('');
-    queryDataSource(config.search.dataSourceUid, selectedType.query)
-      .then(setAllResults)
-      .catch(() => setAllResults([]))
-      .finally(() => setLoadingResults(false));
-  }, [selectedType, config?.search?.dataSourceUid]);
-
-  const filteredResults = searchInput.trim()
-    ? allResults.filter((r) =>
-        r.value.toLowerCase().includes(searchInput.toLowerCase()) ||
-        r.tag?.toLowerCase().includes(searchInput.toLowerCase())
-      )
-    : allResults;
-
-  // Resolves static variables first, then Grafana dashboard variables
-  const resolveVars = (str: string): string => {
-    let result = str;
-    const statics = config?.staticVars ?? {};
-    Object.entries(statics).forEach(([key, val]) => {
-      result = result.replace(
-        new RegExp(`\\$\\{${key}\\}|\\$${key}(?![a-zA-Z0-9_])`, 'g'),
-        val
-      );
-    });
-    return replaceVariables(result);
-  };
-
-  const navigate = (link: NavLink) => {
-    if (link.type === 'dashboard' && link.uid) {
-      window.location.href = `/d/${resolveVars(link.uid)}`;
-    } else if (link.type === 'external' && link.url) {
-      const resolved = resolveVars(link.url);
-      if (resolved.startsWith('/')) {
-        window.location.href = resolved;
-      } else {
-        window.open(resolved, '_blank');
-      }
-    }
-  };
-
-  const isActive = (link: NavLink): boolean => {
-    if (!currentUid || link.type !== 'dashboard') { return false; }
-    return link.uid === currentUid || resolveVars(link.uid ?? '') === currentUid;
-  };
-
-  const navigateToResult = (result: SearchResult) => {
-    if (!selectedType) { return; }
-    const resolvedDashboard = resolveVars(result.dashboard);
-    const params = new URLSearchParams();
-    if (selectedType.variable) {
-      params.set(`var-${selectedType.variable}`, result.value);
-    }
-    for (const ev of selectedType.extraVariables ?? []) {
-      if (ev.column && ev.variable && result.extras[ev.column] !== undefined) {
-        params.set(`var-${ev.variable}`, result.extras[ev.column]);
-      }
-    }
-    const query = params.toString() ? `?${params.toString()}` : '';
-    window.location.href = `/d/${resolvedDashboard}${query}`;
-  };
-
-  const toggle = (key: string) => {
-    setOpenKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) { next.delete(key); } else { next.add(key); }
-      return next;
-    });
-  };
-
-  const renderItems = (items: NavItem[], parentKey: string, depth: number): React.ReactNode =>
-    items.map((item, ii) => {
-      const key = `${parentKey}-${ii}`;
-      if (isNavSection(item)) {
-        const isOpen = openKeys.has(key);
-        return (
-          <div key={key} className={depth === 0 ? s.section : s.subSection}>
-            <button
-              className={depth === 0 ? s.sectionHeader : s.subSectionHeader}
-              onClick={() => toggle(key)}
-            >
-              <span className={s.chevron}>{isOpen ? '▼' : '▶'}</span>
-              {item.icon && <Icon name={item.icon as any} className={s.itemIcon} />}
-              <span className={s.itemTitle}>{item.title || 'Untitled section'}</span>
-            </button>
-            {isOpen && (
-              <div className={depth === 0 ? s.sectionItems : s.subSectionItems}>
-                {renderItems(item.items, key, depth + 1)}
-                {item.items.length === 0 && <span className={s.emptySection}>No links</span>}
-              </div>
-            )}
-          </div>
-        );
-      }
-      const active = isActive(item);
-      return (
-        <button key={key} className={`${s.link} ${active ? s.linkActive : ''}`} onClick={() => navigate(item)}>
-          {item.icon && <Icon name={item.icon as any} className={s.itemIcon} />}
-          <span className={s.itemTitle}>{item.title || '(untitled link)'}</span>
-        </button>
-      );
-    });
+  const nav = useNavigation(config, replaceVariables);
+  const { currentUid, navigate } = nav;
+  const search = useSearch(config, nav.resolveVars);
 
   if (!config) {
     return <div className={s.container}>Loading...</div>;
   }
 
-  const searchEnabled = config.search?.enabled && (config.search?.types?.length ?? 0) > 0;
-  const typeOptions = config.search?.types ?? [];
+  const isHorizontal = config.layout === 'horizontal';
 
   return (
     <div className={s.container}>
-      {/* ── Search ── */}
-      {searchEnabled && (
-        <div className={s.searchBlock} ref={searchRef}>
+      {/* ── Search (vertical only) ── */}
+      {!isHorizontal && search.searchEnabled && (
+        <div className={s.searchBlock} ref={search.searchRef}>
           <select
             className={s.typeSelect}
-            value={selectedType?.id ?? ''}
+            value={search.selectedType?.id ?? ''}
             onChange={(e) => {
-              const found = typeOptions.find((t) => t.id === e.target.value) ?? null;
-              setSelectedType(found);
-              setShowDropdown(false);
+              const found = search.typeOptions.find((t) => t.id === e.target.value) ?? null;
+              search.setSelectedType(found);
+              search.setShowDropdown(false);
             }}
           >
-            {typeOptions.map((t) => (
+            {search.typeOptions.map((t) => (
               <option key={t.id} value={t.id}>{t.label || t.id}</option>
             ))}
           </select>
           <input
             className={s.searchInput}
             type="text"
-            placeholder={loadingResults ? 'Loading...' : 'Search...'}
-            value={searchInput}
-            disabled={loadingResults}
+            placeholder={search.loadingResults ? 'Loading...' : 'Search...'}
+            value={search.searchInput}
+            disabled={search.loadingResults}
             onChange={(e) => {
-              setSearchInput(e.target.value);
-              setShowDropdown(true);
+              search.setSearchInput(e.target.value);
+              search.setShowDropdown(true);
             }}
-            onFocus={() => setShowDropdown(true)}
+            onFocus={() => search.setShowDropdown(true)}
           />
-
-          {showDropdown && searchInput.trim() !== '' && (
+          {search.showDropdown && search.searchInput.trim() !== '' && (
             <div className={s.dropdown}>
-              {filteredResults.length === 0 ? (
+              {search.filteredResults.length === 0 ? (
                 <div className={s.dropdownEmpty}>No results</div>
               ) : (
-                filteredResults.slice(0, 50).map((r, i) => (
+                search.filteredResults.slice(0, 50).map((r, i) => (
                   <button
                     key={i}
                     className={s.dropdownItem}
                     onMouseDown={(e) => {
                       e.preventDefault();
-                      navigateToResult(r);
+                      search.navigateToResult(r);
                     }}
                   >
                     <span className={s.resultValue}>{r.value}</span>
@@ -228,8 +82,8 @@ export const NavigationPanel: React.FC<PanelProps<NavigationPanelOptions>> = ({ 
         </div>
       )}
 
-      {/* ── Breadcrumbs ── */}
-      {(() => {
+      {/* ── Breadcrumbs (vertical only) ── */}
+      {!isHorizontal && (() => {
         const crumbs = currentUid ? findBreadcrumb(config.sections, currentUid) : null;
         if (!crumbs) { return null; }
         return (
@@ -258,48 +112,12 @@ export const NavigationPanel: React.FC<PanelProps<NavigationPanelOptions>> = ({ 
         );
       })()}
 
-      {/* ── Home link ── */}
-      {config.homeLink && (
-        <button className={s.homeLink} onClick={() => navigate(config.homeLink!)}>
-          {config.homeLink.icon
-            ? <Icon name={config.homeLink.icon as any} className={s.itemIcon} />
-            : <span>🏠</span>
-          }
-          {config.homeLink.title || 'Home'}
-        </button>
+      {/* ── Navigation ── */}
+      {isHorizontal ? (
+        <HorizontalNav config={config} s={s} nav={nav} search={search} />
+      ) : (
+        <VerticalNav config={config} s={s} nav={nav} />
       )}
-
-      {/* ── Standalone links ── */}
-      {(config.topLinks ?? []).map((link, i) => {
-        const active = isActive(link);
-        return (
-          <button key={i} className={`${s.link} ${active ? s.linkActive : ''}`} onClick={() => navigate(link)}>
-            {link.icon && <Icon name={link.icon as any} className={s.itemIcon} />}
-            <span className={s.itemTitle}>{link.title || '(untitled link)'}</span>
-          </button>
-        );
-      })}
-
-      {/* ── Sections ── */}
-      {config.sections.map((section: NavSection, si: number) => {
-        const key = String(si);
-        const isOpen = openKeys.has(key);
-        return (
-          <div key={key} className={s.section}>
-            <button className={s.sectionHeader} onClick={() => toggle(key)}>
-              <span className={s.chevron}>{isOpen ? '▼' : '▶'}</span>
-              {section.icon && <Icon name={section.icon as any} className={s.itemIcon} />}
-              <span className={s.itemTitle}>{section.title || 'Untitled section'}</span>
-            </button>
-            {isOpen && (
-              <div className={s.sectionItems}>
-                {renderItems(section.items, key, 0)}
-                {section.items.length === 0 && <span className={s.emptySection}>No links</span>}
-              </div>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 };
@@ -344,6 +162,38 @@ const getStyles = (theme: GrafanaTheme2, fontSize: number) => ({
     font-size: ${fontSize}px;
     padding: ${theme.spacing(0.75, 1)};
     height: 32px;
+    outline: none;
+    &:focus {
+      border-color: ${theme.colors.primary.border};
+    }
+    &::placeholder {
+      color: ${theme.colors.text.disabled};
+    }
+  `,
+  horzTypeSelect: css`
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.medium};
+    border-radius: ${theme.shape.radius.default};
+    color: ${theme.colors.text.primary};
+    font-size: ${fontSize}px;
+    padding: ${theme.spacing(0.5, 0.75)};
+    height: 28px;
+    cursor: pointer;
+    outline: none;
+    &:focus {
+      border-color: ${theme.colors.primary.border};
+    }
+  `,
+  horzSearchInput: css`
+    box-sizing: border-box;
+    width: 160px;
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.medium};
+    border-radius: ${theme.shape.radius.default};
+    color: ${theme.colors.text.primary};
+    font-size: ${fontSize}px;
+    padding: ${theme.spacing(0.5, 0.75)};
+    height: 28px;
     outline: none;
     &:focus {
       border-color: ${theme.colors.primary.border};
@@ -442,7 +292,7 @@ const getStyles = (theme: GrafanaTheme2, fontSize: number) => ({
     flex-shrink: 0;
     opacity: 0.8;
   `,
-  // ── Navigation ──
+  // ── Navigation — vertical ──
   homeLink: css`
     display: flex;
     align-items: center;
@@ -555,5 +405,94 @@ const getStyles = (theme: GrafanaTheme2, fontSize: number) => ({
     color: ${theme.colors.text.disabled};
     font-size: ${Math.max(10, fontSize - 1)}px;
     font-style: italic;
+  `,
+  // ── Navigation — horizontal ──
+  horzSeparator: css`
+    width: 1px;
+    align-self: stretch;
+    background: ${theme.colors.border.medium};
+    margin: ${theme.spacing(0.5, 0.5)};
+    flex-shrink: 0;
+  `,
+  horzSearch: css`
+    position: relative;
+    flex-shrink: 0;
+  `,
+  horzSearchInner: css`
+    display: flex;
+    flex-direction: row;
+    gap: ${theme.spacing(0.5)};
+    align-items: center;
+  `,
+  horzBar: css`
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: ${theme.spacing(0.5)};
+  `,
+  horzSection: css`
+    position: relative;
+  `,
+  horzSectionBtn: css`
+    display: flex;
+    align-items: center;
+    gap: ${theme.spacing(0.75)};
+    background: none;
+    border: none;
+    padding: ${theme.spacing(0.75, 1)};
+    color: ${theme.colors.text.primary};
+    font-size: ${fontSize}px;
+    font-weight: ${theme.typography.fontWeightMedium};
+    cursor: pointer;
+    border-radius: ${theme.shape.radius.default};
+    white-space: nowrap;
+    &:hover {
+      background: ${theme.colors.action.hover};
+    }
+  `,
+  horzDropdown: css`
+    position: absolute;
+    z-index: 9999;
+    min-width: 180px;
+    background: ${theme.colors.background.primary};
+    border: 1px solid ${theme.colors.border.medium};
+    border-radius: ${theme.shape.radius.default};
+    box-shadow: ${theme.shadows.z2};
+    padding: ${theme.spacing(0.5, 0)};
+  `,
+  horzHomeLink: css`
+    display: flex;
+    align-items: center;
+    gap: ${theme.spacing(0.75)};
+    background: none;
+    border: none;
+    padding: ${theme.spacing(0.75, 1)};
+    color: ${theme.colors.text.link};
+    font-size: ${fontSize}px;
+    font-weight: ${theme.typography.fontWeightMedium};
+    cursor: pointer;
+    border-radius: ${theme.shape.radius.default};
+    white-space: nowrap;
+    &:hover {
+      background: ${theme.colors.action.hover};
+    }
+  `,
+  horzLink: css`
+    display: flex;
+    align-items: center;
+    gap: ${theme.spacing(0.75)};
+    background: none;
+    border: none;
+    padding: ${theme.spacing(0.75, 1)};
+    color: ${theme.colors.text.secondary};
+    font-size: ${fontSize}px;
+    cursor: pointer;
+    border-radius: ${theme.shape.radius.default};
+    white-space: nowrap;
+    &:hover {
+      background: ${theme.colors.action.hover};
+      color: ${theme.colors.text.primary};
+    }
   `,
 });

@@ -1,7 +1,7 @@
 import React, { FormEvent, useEffect, useState } from 'react';
 import { css } from '@emotion/css';
 import { AppPluginMeta, GrafanaTheme2, PluginConfigPageProps } from '@grafana/data';
-import { Button, Combobox, ComboboxOption, Field, FieldSet, IconButton, Input, Switch, useStyles2 } from '@grafana/ui';
+import { Button, Combobox, ComboboxOption, Field, FieldSet, IconButton, Input, RadioButtonGroup, Switch, useStyles2 } from '@grafana/ui';
 import { testIds } from '../testIds';
 import {
   isNavSection,
@@ -49,7 +49,16 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
   const savedConfig: NavConfig = jsonData?.navConfig ?? { sections: [] };
 
-  const [expandOnLoad, setExpandOnLoad] = useState<boolean>(savedConfig.expandOnLoad !== false);
+  const [layout, setLayout] = useState<'vertical' | 'horizontal'>(savedConfig.layout ?? 'vertical');
+  const [expandOnLoad, setExpandOnLoad] = useState<boolean>(
+    savedConfig.layout === 'horizontal' ? false : (savedConfig.expandOnLoad !== false)
+  );
+
+  useEffect(() => {
+    if (layout === 'horizontal') {
+      setExpandOnLoad(false);
+    }
+  }, [layout]);
   const [homeLinkEnabled, setHomeLinkEnabled] = useState<boolean>(!!savedConfig.homeLink);
   const [homeLink, setHomeLink] = useState<NavLink>(
     savedConfig.homeLink ?? { title: 'Home', type: 'dashboard', uid: '' }
@@ -189,6 +198,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       if (key.trim()) { staticVarsRecord[key.trim()] = value; }
     });
     const navConfig: NavConfig = {
+      layout,
       expandOnLoad,
       homeLink: homeLinkEnabled ? homeLink : undefined,
       topLinks: topLinks.length > 0 ? topLinks : undefined,
@@ -205,12 +215,24 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     <form onSubmit={onSubmit}>
       {/* ── Display options ── */}
       <FieldSet label="Display options">
-        <Field label="Expand all sections on load" description="When enabled, all sections and sub-sections are open when the panel loads.">
-          <Switch
-            value={expandOnLoad}
-            onChange={(e) => setExpandOnLoad(e.currentTarget.checked)}
+        <Field label="Layout">
+          <RadioButtonGroup
+            options={[
+              { label: 'Vertical', value: 'vertical' },
+              { label: 'Horizontal', value: 'horizontal' },
+            ]}
+            value={layout}
+            onChange={setLayout}
           />
         </Field>
+        {layout === 'vertical' && (
+          <Field label="Expand all sections on load" description="When enabled, all sections and sub-sections are open when the panel loads.">
+            <Switch
+              value={expandOnLoad}
+              onChange={(e) => setExpandOnLoad(e.currentTarget.checked)}
+            />
+          </Field>
+        )}
       </FieldSet>
 
       {/* ── Home link ── */}
