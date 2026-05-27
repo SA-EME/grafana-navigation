@@ -1,11 +1,24 @@
 # Changelog
 
-## 1.2.0 (Unreleased)
+## [1.3.0] - 2026-05-27
 
 ### Features
 
-- feat: implement navigation panel
+- **Add Horizontal Layout** : Add horizontal layout - c85e76c - @KalvinVilla
 
+### Chore
+
+- Remove useless file - e2107ec - @KalvinVilla
+- Rename panel name - 422abc3 - @KalvinVilla
+- Add expend on load config - 5ccbb0a - @KalvinVilla
+
+---
+
+## [1.2.0] - 2026-04-09
+
+### Features
+
+- **Implement navigation panel** - 74e314b - @KalvinVilla :
   - Centralized navigation panel with hierarchical section tree
   - Support for home link, standalone top-level links, and nested sections
   - Collapsible sections with active link highlighting and breadcrumb display
@@ -16,6 +29,8 @@
   - Font size adapts automatically based on panel width
   - Link reordering (move up / move down) in sections and sub-sections
 
+
+
 ## 1.1.0 (Unreleased)
 
 ### Features
@@ -25,4 +40,4 @@
 
 ## 1.0.0 (Unreleased)
 
-Initial release.
+Initial project.
